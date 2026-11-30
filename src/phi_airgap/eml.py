@@ -151,8 +151,12 @@ def _clean_leaf(part, rep: EmlReport) -> None:
 
 
 def _clean_headers(msg, rep: EmlReport, root: bool) -> None:
-    for name in dict.fromkeys(msg.keys()):  # unique, order kept
-        low = name.lower()
+    # Unique case-insensitively, first spelling kept: `del msg[name]` drops every
+    # casing at once, so "DKIM-Signature" then "Dkim-Signature" would get None.
+    names = {}
+    for key in msg.keys():
+        names.setdefault(key.lower(), key)
+    for low, name in names.items():
         if low.startswith("content-") or (root and low == "mime-version"):
             continue
         if low == "mime-version":  # set_content() stamps it on subparts too
