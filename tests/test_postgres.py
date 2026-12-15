@@ -96,6 +96,22 @@ def test_postgres_metadata_and_stats(monkeypatch):
     assert index["public.user"]["row_count"] == 25
 
 
+def test_databricks_metadata_is_not_truncated(monkeypatch):
+    # information_schema.columns for one catalog runs past run.fetch's 5000-row
+    # cap; refresh must keep every relation, not the first ~5000 columns' worth.
+    monkeypatch.setattr(util, "config", lambda: dict(util.DEFAULT_CONFIG))
+    rows = [("cat", "s", f"t{i // 10}", f"c{i % 10}", "string", None) for i in range(6000)]
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+    cur.fetchall.return_value = rows
+    cur.fetchmany.side_effect = lambda n: rows[:n]
+    cm = MagicMock()
+    cm.__enter__.return_value = conn
+    monkeypatch.setattr(run, "connect", lambda: cm)
+    index = meta._from_information_schema(["cat"])
+    assert len(index) == 600 and "cat.s.t599" in index
+
+
 def test_postgres_gate(monkeypatch):
     monkeypatch.setattr(util, "config", lambda: {**util.DEFAULT_CONFIG, "sql_dialect": "postgres"})
     policy = {"red": ["public.user"], "deny_columns": ["email", "id"], "count_columns": ["n"]}

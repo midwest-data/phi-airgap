@@ -93,7 +93,12 @@ def _from_information_schema(catalogs: list[str]) -> dict:
                         )
                         rows = cur.fetchall()
                 else:
-                    cols, rows = run.fetch(conn, sql_tmpl.format(cat=cat))
+                    # Not run.fetch: its 5000-row cap is for user data. A catalog's
+                    # column list runs far past that, and truncating it silently
+                    # drops whole relations from the cache. Metadata only.
+                    with conn.cursor() as cur:
+                        cur.execute(sql_tmpl.format(cat=cat))
+                        rows = cur.fetchall()
             except Exception as e:  # a catalog we cannot see is not fatal
                 print(f"phi-airgap: skipping catalog {cat}: {type(e).__name__}")
                 continue
